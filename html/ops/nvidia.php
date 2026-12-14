@@ -18,7 +18,7 @@
 
 // script for studying NVIDIA GPUs on hosts
 
-TODO: use host.misc instead of host.serialnum
+die("TODO: use host.misc instead of host.serialnum\n");
 
 $cli_only = true;
 require_once("../inc/util_ops.inc");
@@ -44,6 +44,7 @@ function parse_vers($x) {
     $y = substr($y, 6);
     $z = explode("]", $y, 2);
     $y = explode(".", $z[0]);
+    $v = new StdClass;
     $v->major = $y[0];
     $v->minor = $y[1];
     return $v;
@@ -55,6 +56,7 @@ function parse_cuda($x) {
     $y = substr($y, 5);
     $z = explode("]", $y, 2);
     $y = explode("|", $z[0]);
+    $g = new StdClass;
     $g->model = $y[0];
     $g->ngpus = $y[1];
     $ram = (int)$y[2];

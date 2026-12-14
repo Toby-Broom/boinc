@@ -50,11 +50,12 @@ function location_form($host) {
     if ($host->venue == "school") $s = "selected";
     $x = "<form action=host_venue_action.php>
         <input type=hidden name=hostid value=$host->id>
+        ".form_tokens()."
         <select class=\"form-control\" name=venue>
         <option value=\"\" $none>---
         <option value=home $h>".tra("Home")."
-        <option value=work $w>".tra("Work")."
         <option value=school $s>".tra("School")."
+        <option value=work $w>".tra("Work")."
         </select>
         <p></p>
         <input class=\"btn btn-primary btn-sm\" type=submit value=\"".tra("Update location")."\">
@@ -64,9 +65,8 @@ function location_form($host) {
 }
 
 function cross_project_links($host) {
-    global $host_sites;
     $x = "";
-    foreach ($host_sites as $h) {
+    foreach (get_host_sites() as $h) {
         $url = $h[0];
         $name = $h[1];
         $img = $h[2];
@@ -260,8 +260,6 @@ function show_host($host, $user, $ipprivate) {
 // the following is used for list of top hosts
 //
 function top_host_table_start($sort_by) {
-    global $host_sites;
-    shuffle($host_sites);
     start_table('table-striped');
     $x = array(
         tra("Info"),
@@ -395,6 +393,7 @@ function cpu_desc($host) {
 //
 function show_host_row($host, $i, $private, $show_owner, $any_product_name) {
     $anonymous = false;
+    $user = null;
     if (!$private) {
         if ($show_owner) {
             $user = BoincUser::lookup_id($host->userid);
@@ -649,10 +648,10 @@ function host_update_credit($hostid) {
     // do a final decay
     //
     $now = time();
-    update_average(now, 0, 0, $avg, $avg_time);
+    update_average($now, 0, 0, $avg, $avg_time);
 
     $host = new BoincHost();
-    $host->id = hostid;
+    $host->id = $hostid;
     $host->update("total_credit=$total, expavg_credit=$avg, expavg_time=$now");
 }
 

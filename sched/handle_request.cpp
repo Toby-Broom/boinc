@@ -603,9 +603,14 @@ static int modify_host_struct(HOST& host) {
     host.timezone = g_request->host.timezone;
     strlcpy(host.domain_name, g_request->host.domain_name, sizeof(host.domain_name));
 
-    string s;
-    host_info_json(s);
-    safe_strcpy(host.misc, s.c_str());
+    string s = host_info_json();
+    // don't put invalid JSON in host.misc
+    //
+    if (s.length() >= sizeof(host.misc)){
+        strcpy(host.misc, "\"overflow\"");
+    } else {
+        safe_strcpy(host.misc, s.c_str());
+    }
 
     if (strcmp(host.last_ip_addr, g_request->host.last_ip_addr)) {
         strlcpy(
@@ -1223,10 +1228,6 @@ void process_request(char* code_sign_key) {
 
     memset(&g_reply->wreq, 0, sizeof(g_reply->wreq));
 
-    // if client has sticky files we don't need any more, tell it
-    //
-    do_file_delete_regex();
-
     // if bad BOINC version / OS / CPU, send a message, don't send work
     //
     if (wrong_core_client_version()
@@ -1250,8 +1251,12 @@ void process_request(char* code_sign_key) {
 
     g_wreq->no_jobs_available = false;
     if (requesting_work()) {
-        if (config.locality_scheduling || config.locality_scheduler_fraction || config.enable_assignment) {
+        if (config.enable_assignment) {
             have_no_work = false;
+#ifdef EINSTEIN_AT_HOME
+        } else if (config.locality_scheduling || config.locality_scheduler_fraction) {
+            have_no_work = false;
+#endif
         } else {
             lock_sema();
             have_no_work = ssp->no_work(g_pid);
@@ -1508,6 +1513,14 @@ void process_request(char* code_sign_key) {
     update_host_record(initial_host, g_reply->host, g_reply->user);
     write_host_app_versions();
 
+    // if client has sticky files we don't need any more, tell it
+    //
+    if (config.sticky_db) {
+        sticky_delete_db();
+    } else if (use_sticky_delete_regex) {
+        do_sticky_delete_regex();
+    }
+
 leave:
     if (!have_no_work) {
         ssp->restore_work(g_pid);
@@ -1562,9 +1575,11 @@ void handle_request(FILE* fin, FILE* fout, char* code_sign_key) {
     if (!p){
         process_request(code_sign_key);
 
+#ifdef EINSTEIN_AT_HOME
         if ((config.locality_scheduling || config.locality_scheduler_fraction) && !sreply.nucleus_only) {
             send_file_deletes();
         }
+#endif
     } else {
         snprintf(buf, sizeof(buf), "Error in request message: %s", p);
         log_incomplete_request();

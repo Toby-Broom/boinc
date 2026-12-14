@@ -58,6 +58,7 @@
 #include "cs_proxy.h"
 #include "cs_trickle.h"
 #include "file_names.h"
+#include "gpu_detect.h"
 #include "hostinfo.h"
 #include "http_curl.h"
 #include "network.h"
@@ -380,8 +381,11 @@ const char* rsc_name(int i) {
 // user-friendly version
 //
 const char* rsc_name_long(int i) {
-    int num = coproc_type_name_to_num(coprocs.coprocs[i].type);
-    if (num >= 0) return proc_type_name(num);   // CPU, NVIDIA GPU, AMD GPU or Intel GPU
+    int num = coproc_name_to_proc_type(coprocs.coprocs[i].type);
+    if (num >= 0) {
+        // CPU, NVIDIA GPU, AMD GPU or Intel GPU
+        return proc_type_name(num);
+    }
     return coprocs.coprocs[i].type;             // Some other type
 }
 
@@ -505,6 +509,28 @@ static void set_client_priority() {
 #endif
 }
 
+#ifdef __linux__
+// Docker creates /.dockerenv and Podman creates /run/.containerenv.
+// Without --pid=host the client can't see host processes.
+//
+static void show_container_info() {
+    const char* name;
+    if (boinc_file_exists("/.dockerenv")) {
+        name = "Docker";
+    } else if (boinc_file_exists("/run/.containerenv")) {
+        name = "Podman";
+    } else {
+        return;
+    }
+    msg_printf(NULL, MSG_INFO,
+        "Running in a %s container; "
+        "detection of exclusive apps and accurate "
+        "non-BOINC CPU usage require --pid=host",
+        name
+    );
+}
+#endif
+
 // initialize the client, and print messages about
 // the host HW/SW and the configuration.
 //
@@ -559,8 +585,13 @@ int CLIENT_STATE::init() {
 #endif
     }
 
-    relative_to_absolute("", buf);
+    boinc_getcwd(buf);
+    data_dir = buf;
     msg_printf(NULL, MSG_INFO, "Data directory: %s", buf);
+
+#ifdef __linux__
+    show_container_info();
+#endif
 
 #ifdef _WIN32
     DWORD  buf_size = sizeof(buf);
@@ -615,6 +646,10 @@ int CLIENT_STATE::init() {
         coprocs.get(
             cc_config.use_all_gpus, descs, warnings, cc_config.ignore_gpu_instance
         );
+
+        // print descriptions of the GPUs as actually detected,
+        // including those that we're not using
+        //
         for (const string &s: descs) {
             msg_printf(NULL, MSG_INFO, "%s", s.c_str());
         }
@@ -636,7 +671,10 @@ int CLIENT_STATE::init() {
         coprocs.intel_gpu.fake(512*MEGA, 256*MEGA, 2);
 #endif
 #if 0
-        fake_opencl_gpu("Mali-T628");
+        OPENCL_DEVICE_PROP op;
+        fake_opencl(op, "Mali-T628");
+        msg_printf(NULL, MSG_INFO, "Faking a Mali GPU");
+        other_opencls.push_back(op);
 #endif
     }
 

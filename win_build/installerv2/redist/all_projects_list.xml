@@ -120,6 +120,7 @@
         <name>aarch64-unknown-linux-gnu</name>
         <name>aarch64-unknown-linux-gnu[cuda1291]</name>
         <name>arm64-apple-darwin</name>
+        <name>windows_arm64</name>
         <name>windows_x86_64</name>
         <name>windows_x86_64[cuda1180]</name>
         <name>windows_x86_64[cuda1291]</name>
@@ -290,6 +291,7 @@
         <name>x86_64-pc-linux-gnu[GW-cuda-580-2G]</name>
         <name>x86_64-pc-linux-gnu[GW-opencl-ati-2G]</name>
         <name>x86_64-pc-linux-gnu[GW-opencl-nvidia]</name>
+        <name>x86_64-pc-linux-gnu[GW-opencl-nvidia-2G]</name>
         <name>x86_64-pc-linux-gnu[GW-opencl-nvidia-570-2G]</name>
         <name>x86_64-pc-linux-gnu[opencl-intel_gpu]</name>
     </platforms>
@@ -345,6 +347,51 @@
     </platforms>
       <summary>Study the Internet</summary>
         <keywords>15</keywords>
+    </project>
+    <project>
+        <name>Amicable Numbers</name>
+        <id>23</id>
+        <url>https://sech.me/boinc/Amicable/</url>
+        <web_url>https://sech.me/boinc/Amicable/</web_url>
+        <general_area>Mathematics, computing, and games</general_area>
+        <specific_area>Mathematics</specific_area>
+        <description><![CDATA['Amicable numbers' are pairs where the sum of the proper divisors of each is equal to the other number. The goal of this project is to collect all amicable numbers up to a very large limit.]]></description>
+        <home>Independent</home>
+    <platforms>
+        <name>windows_x86_64[mt]</name>
+        <name>windows_x86_64[opencl_amd]</name>
+        <name>windows_x86_64[opencl_intel_gpu]</name>
+        <name>windows_x86_64[opencl_nvidia]</name>
+        <name>x86_64-pc-linux-gnu[mt]</name>
+        <name>x86_64-pc-linux-gnu[opencl_amd]</name>
+        <name>x86_64-pc-linux-gnu[opencl_intel_gpu]</name>
+        <name>x86_64-pc-linux-gnu[opencl_nvidia]</name>
+        <name>x86_64-apple-darwin[mt]</name>
+        <name>x86_64-apple-darwin[opencl_amd]</name>
+        <name>x86_64-apple-darwin[opencl_intel_gpu]</name>
+        <name>x86_64-apple-darwin[opencl_nvidia]</name>
+        <name>aarch64-unknown-linux-gnu[mt]</name>
+        <name>aarch64-unknown-linux-gnu[opencl_nvidia]</name>
+        <name>windows_arm64[mt]</name>
+        <name>arm64-apple-darwin[mt]</name>
+        <name>arm64-apple-darwin[opencl_apple_gpu]</name>
+        <name>riscv64-unknown-linux-gnu[mt]</name>
+        <name>x86_64-pc-freebsd[mt]</name>
+        <name>x86_64-pc-freebsd[opencl_amd]</name>
+        <name>x86_64-pc-freebsd[opencl_intel_gpu]</name>
+        <name>aarch64-pc-freebsd[mt]</name>
+        <name>aarch64-pc-freebsd[opencl_amd]</name>
+        <name>aarch64-alpine-linux-musl[mt]</name>
+        <name>aarch64-unknown-linux-musl[mt]</name>
+        <name>aarch64-suse-linux-gnu[mt]</name>
+        <name>aarch64-suse-linux-gnu[opencl_nvidia]</name>
+        <name>aarch64-pc-linux-gnu[mt]</name>
+        <name>aarch64-pc-linux-gnu[opencl_nvidia]</name>
+        <name>riscv64-pc-linux-gnu[mt]</name>
+        <name>riscv64-suse-linux-gnu[mt]</name>
+    </platforms>
+      <summary>Do research in number theory</summary>
+        <keywords>15 32 20</keywords>
     </project>
     <project>
         <name>NumberFields@home</name>
@@ -507,6 +554,7 @@
         <name>arm64-apple-darwin[cpuGFN19_mt]</name>
         <name>arm64-apple-darwin[cpuGFN20_mt]</name>
         <name>arm64-apple-darwin[cpuGFN21_mt]</name>
+        <name>arm64-apple-darwin[cpuGFN22_mt]</name>
         <name>arm64-apple-darwin[opencl_Apple_M_GFN15]</name>
         <name>arm64-apple-darwin[opencl_Apple_M_GFN16]</name>
         <name>arm64-apple-darwin[opencl_Apple_M_GFN17MEGA]</name>
@@ -627,6 +675,7 @@
         <name>windows_x86_64[opencl_ati_AP27]</name>
         <name>windows_x86_64[opencl_ati_cwsieve]</name>
         <name>windows_x86_64[opencl_ati_fcsieve]</name>
+        <name>windows_x86_64[opencl_ati_pspsieve]</name>
         <name>windows_x86_64[opencl_ati_WW]</name>
         <name>windows_x86_64[opencl_intel_gpu_AP27]</name>
         <name>windows_x86_64[opencl_intel_gpu_cwsieve]</name>
@@ -640,8 +689,10 @@
         <name>windows_x86_64[opencl_intel_gpu_GFN21]</name>
         <name>windows_x86_64[opencl_intel_gpu_GFN22]</name>
         <name>windows_x86_64[opencl_intel_gpu_GFNEXTREME]</name>
+        <name>windows_x86_64[opencl_intel_gpu_pspsieve]</name>
         <name>windows_x86_64[opencl_nvidia_cwsieve]</name>
         <name>windows_x86_64[opencl_nvidia_fcsieve]</name>
+        <name>windows_x86_64[opencl_nvidia_pspsieve]</name>
         <name>windows_x86_64[opencl_nvidia_WW]</name>
         <name>x86_64-apple-darwin</name>
         <name>x86_64-apple-darwin[cpuGFN15_mt]</name>
@@ -721,6 +772,7 @@
         <name>x86_64-pc-linux-gnu[opencl_ati_AP27]</name>
         <name>x86_64-pc-linux-gnu[opencl_ati_cwsieve]</name>
         <name>x86_64-pc-linux-gnu[opencl_ati_fcsieve]</name>
+        <name>x86_64-pc-linux-gnu[opencl_ati_pspsieve]</name>
         <name>x86_64-pc-linux-gnu[opencl_ati_WW]</name>
         <name>x86_64-pc-linux-gnu[opencl_intel_gpu_AP27]</name>
         <name>x86_64-pc-linux-gnu[opencl_intel_gpu_cwsieve]</name>
@@ -734,8 +786,10 @@
         <name>x86_64-pc-linux-gnu[opencl_intel_gpu_GFN21]</name>
         <name>x86_64-pc-linux-gnu[opencl_intel_gpu_GFN22]</name>
         <name>x86_64-pc-linux-gnu[opencl_intel_gpu_GFNEXTREME]</name>
+        <name>x86_64-pc-linux-gnu[opencl_intel_gpu_pspsieve]</name>
         <name>x86_64-pc-linux-gnu[opencl_nvidia_cwsieve]</name>
         <name>x86_64-pc-linux-gnu[opencl_nvidia_fcsieve]</name>
+        <name>x86_64-pc-linux-gnu[opencl_nvidia_pspsieve]</name>
         <name>x86_64-pc-linux-gnu[opencl_nvidia_WW]</name>
     </platforms>
       <image>https://boinc.berkeley.edu/images/primegrid_logo.png</image>

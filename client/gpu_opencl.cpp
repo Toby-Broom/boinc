@@ -1,6 +1,6 @@
 // This file is part of BOINC.
-// http://boinc.berkeley.edu
-// Copyright (C) 2012 University of California
+// https://boinc.berkeley.edu
+// Copyright (C) 2026 University of California
 //
 // BOINC is free software; you can redistribute it and/or modify it
 // under the terms of the GNU Lesser General Public License
@@ -214,8 +214,7 @@ struct android_namespace_t* get_android_namespace(vector<string>& warnings) {
     string lib_path;
     if (sizeof(void*) == 8) {
         lib_path = "/system/lib64/";
-    }
-    else {
+    } else {
         lib_path = "/system/lib/";
     }
 #define ANDROID_NAMESPACE_TYPE_ISOLATED 1
@@ -410,7 +409,7 @@ void COPROCS::get_opencl(
             OPENCL_CPU_PROP c;
             strlcpy(c.platform_vendor, platform_vendor, sizeof(c.platform_vendor));
             c.opencl_prop = opencl_prop;
-            cpu_opencls.push_back(c);
+            cpu_opencls.push_back(std::move(c));
         }
 
         //////////// GPUs and Accelerators //////////////
@@ -996,10 +995,20 @@ cl_int COPROCS::get_opencl_info(
         return ciErrNum;
     }
 
+    size_t ext_size = 0;
     ciErrNum = (*p_clGetDeviceInfo)(
-        prop.device_id, CL_DEVICE_EXTENSIONS, sizeof(prop.extensions),
-        prop.extensions, NULL
+        prop.device_id, CL_DEVICE_EXTENSIONS, 0, NULL, &ext_size
     );
+    if (ciErrNum == CL_SUCCESS) {
+        char *exts = (char*)malloc(ext_size);
+        ciErrNum = (*p_clGetDeviceInfo)(
+            prop.device_id, CL_DEVICE_EXTENSIONS, ext_size, exts, NULL
+        );
+        if (ciErrNum == CL_SUCCESS) {
+            prop.extensions = exts;
+        }
+        free(exts);
+    }
     if (ciErrNum != CL_SUCCESS) {
         snprintf(buf, sizeof(buf),
             "clGetDeviceInfo failed to get device extensions for device %d",
@@ -1081,9 +1090,9 @@ cl_int COPROCS::get_opencl_info(
         return ciErrNum;
     }
 
-    // Nvidia Specific Extensions
-    if (strstr(prop.extensions, "cl_nv_device_attribute_query") != NULL) {
-
+    // NVIDIA-specific extensions
+    //
+    if (strstr(prop.extensions.c_str(), "cl_nv_device_attribute_query")) {
         ciErrNum = (*p_clGetDeviceInfo)(prop.device_id, CL_DEVICE_COMPUTE_CAPABILITY_MAJOR_NV, sizeof(prop.nv_compute_capability_major), &prop.nv_compute_capability_major, NULL);
         if (ciErrNum != CL_SUCCESS) {
             snprintf(buf, sizeof(buf),
@@ -1103,12 +1112,11 @@ cl_int COPROCS::get_opencl_info(
             gpu_warning(warnings, buf);
             return ciErrNum;
         }
-
     }
 
-    // AMD Specific Extensions
-    if (strstr(prop.extensions, "cl_amd_device_attribute_query") != NULL) {
-
+    // AMD-specific extensions
+    //
+    if (strstr(prop.extensions.c_str(), "cl_amd_device_attribute_query")) {
         ciErrNum = (*p_clGetDeviceInfo)(prop.device_id, CL_DEVICE_BOARD_NAME_AMD, sizeof(buf), buf, NULL);
         if (strlen(buf) && ciErrNum == CL_SUCCESS) {
             safe_strcpy(prop.name, buf);
@@ -1150,7 +1158,6 @@ cl_int COPROCS::get_opencl_info(
             gpu_warning(warnings, buf);
             return ciErrNum;
         }
-
     }
 
     return CL_SUCCESS;
@@ -1255,28 +1262,4 @@ void COPROC::find_best_opencls(
             opencls[i].is_used = COPROC_USED;
         }
     }
-}
-
-void fake_opencl_gpu(char* type) {
-    OPENCL_DEVICE_PROP op;
-    op.clear();
-    strcpy(op.name, type);
-    strcpy(op.vendor, "ARM");
-    op.vendor_id = 102760464;
-    op.available = 1;
-    op.half_fp_config = 63;
-    op.single_fp_config = 63;
-    op.double_fp_config = 63;
-    op.endian_little = 1;
-    op.execution_capabilities = 1;
-    strcpy(op.extensions, "cl_khr_global_int32_base_atomics cl_khr_global_int32_extended_atomics cl_khr_local_int32_base_atomics cl_khr_local_int32_extended_atomics cl_khr_byte_addressable_store cl_khr_3d_image_writes cl_khr_fp64 cl_khr_int64_base_atomics cl_khr_int64_extended_atomics cl_khr_fp16 cl_khr_gl_sharing cl_khr_icd cl_khr_egl_event cl_khr_egl_image cl_khr_image2d_from_buffer cl_arm_core_id cl_arm_printf cl_arm_thread_limit_hint cl_arm_non_uniform_work_group_size cl_arm_import_memory");
-    op.global_mem_size = 2086998016;
-    op.local_mem_size = 32768;
-    op.max_clock_frequency = 600;
-    op.max_compute_units = 2;
-    strcpy(op.opencl_platform_version, "OpenCL 1.2 v1.r14p0-01rel0.0fe2d25ca074016740f8ab3fb451b151");
-    strcpy(op.opencl_device_version,   "OpenCL 1.2 v1.r14p0-01rel0.0fe2d25ca074016740f8ab3fb451b151");
-    strcpy(op.opencl_driver_version, "1.2");
-    op.is_used = COPROC_USED;
-    other_opencls.push_back(op);
 }

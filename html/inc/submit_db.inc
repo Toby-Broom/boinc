@@ -22,6 +22,7 @@ require_once("../inc/common_defs.inc");
 
 #[AllowDynamicProperties]
 class BoincBatch {
+    public $id;
     static function lookup_id($id) {
         $db = BoincDb::get();
         return $db->lookup_id($id, 'batch', 'BoincBatch');
@@ -65,6 +66,7 @@ class BoincBatch {
 
 #[AllowDynamicProperties]
 class BoincUserSubmit {
+    public $user_id;
     static function enum($clause) {
         $db = BoincDb::get();
         return $db->enum('user_submit', 'BoincUserSubmit', $clause);
@@ -97,6 +99,8 @@ class BoincUserSubmit {
 
 #[AllowDynamicProperties]
 class BoincUserSubmitApp {
+    public $user_id;
+    public $app_id;
     static function enum($clause) {
         $db = BoincDb::get();
         return $db->enum('user_submit_app', 'BoincUserSubmitApp', $clause);
@@ -145,6 +149,8 @@ class BoincJobFile {
 
 #[AllowDynamicProperties]
 class BoincBatchFileAssoc {
+    public $job_file_id;
+    public $batch_id;
     static function insert($clause) {
         $db = BoincDb::get();
         $ret = $db->insert('batch_file_assoc', $clause);
@@ -166,6 +172,50 @@ class BoincBatchFileAssoc {
         return $db->delete_aux('batch_file_assoc',
             "batch_id=$batch_id"
         );
+    }
+}
+
+#[AllowDynamicProperties]
+class BoincStickyFile {
+    static function insert($clause) {
+        $db = BoincDb::get();
+        return $db->insert('sticky_file', $clause);
+    }
+    static function lookup($clause) {
+        $db = BoincDb::get();
+        return $db->lookup('sticky_file', 'BoincStickyFile', $clause);
+    }
+    static function lookup_id($id) {
+        $db = BoincDb::get();
+        return $db->lookup_id($id, 'sticky_file', 'BoincStickyFile');
+    }
+    static function enum($clause) {
+        $db = BoincDb::get();
+        return $db->enum('sticky_file', 'BoincStickyFile', $clause);
+    }
+    function delete() {
+        $db = BoincDb::get();
+        return $db->delete($this, 'sticky_file');
+    }
+}
+
+#[AllowDynamicProperties]
+class BoincStickyFileRef {
+    static function insert($clause) {
+        $db = BoincDb::get();
+        return $db->insert('sticky_file_ref', $clause);
+    }
+    static function lookup($clause) {
+        $db = BoincDb::get();
+        return $db->lookup('sticky_file_ref', 'BoincStickyFileRef', $clause);
+    }
+    static function enum($clause) {
+        $db = BoincDb::get();
+        return $db->enum('sticky_file_ref', 'BoincStickyFileRef', $clause);
+    }
+    static function delete_aux($clause) {
+        $db = BoincDb::get();
+        return $db->delete_aux('sticky_file_ref', $clause);
     }
 }
 

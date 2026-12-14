@@ -198,6 +198,8 @@ DB_CREDIT_TEAM::DB_CREDIT_TEAM(DB_CONN* dc) :
     DB_BASE("credit_team", dc?dc:&boinc_db){}
 DB_CONSENT_TYPE::DB_CONSENT_TYPE(DB_CONN* dc) :
     DB_BASE("consent_type", dc?dc:&boinc_db){}
+DB_STICKY_FILE::DB_STICKY_FILE(DB_CONN* dc) :
+    DB_BASE("sticky_file", dc?dc:&boinc_db){}
 
 DB_ID_TYPE DB_PLATFORM::get_id() {return id;}
 DB_ID_TYPE DB_APP::get_id() {return id;}
@@ -2239,7 +2241,7 @@ int DB_WORK_ITEM::user_query(int limit, DB_ID_TYPE user_id) {
         " and workunit.transitioner_flags=0 "
         " and workunit.batch = batch.id "
         " and batch.user_id = %lu "
-        " order by r1.priority desc, workunit.id "
+        " order by r1.priority desc, r1.workunitid "
         " limit %d",
         RESULT_SERVER_STATE_UNSENT,
         user_id,
@@ -2988,4 +2990,17 @@ void DB_CONSENT_TYPE::db_parse(MYSQL_ROW &r) {
     enabled = atoi(r[i++]);
     project_specific = atoi(r[i++]);
     privacypref = atoi(r[i++]);
+}
+
+void DB_STICKY_FILE::db_parse(MYSQL_ROW &r) {
+    int i=0;
+    clear();
+    id = atol(r[i++]);
+    create_time = atof(r[i++]);
+    user_id = atol(r[i++]);
+    strcpy2(md5, r[i++]);
+    size = atof(r[i++]);
+    gzip_size = atof(r[i++]);
+    strcpy2(physical_name, r[i++]);
+    strcpy2(remote_url, r[i++]);
 }

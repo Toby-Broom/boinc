@@ -22,7 +22,7 @@
 // docker_wrapper [options] arg1 arg2 ...
 // options:
 // --verbose            write non-polling Docker commands and outputs to stderr
-// --config <filename>  config filename, default job.toml
+// --config <filename>  config filename
 // --dockerfile         Dockerfile name, default Dockerfile
 // --sporadic           app is sporadic
 //
@@ -31,8 +31,7 @@
 // docker_wrapper runs in a directory (usually slot dir) containing
 //
 // Dockerfile
-// job.toml
-//      optional config file
+// optional config file (for testing)
 // input files (link or physical)
 // executable files (link or physical)
 //
@@ -120,6 +119,8 @@ using std::vector;
 #define STATUS_PERIOD 10
     // reports status this often
 #define FRACTION_DONE_FILENAME "fraction_done"
+#define PROJECT_MOUNT_POINT "/project"
+#define APP_MOUNT_POINT "/app"
 
 int container_exit_code = 0;
 enum JOB_STATUS {JOB_IN_PROGRESS, JOB_SUCCESS, JOB_FAIL};
@@ -150,60 +151,41 @@ struct ENV_VAR {
 #define VERBOSE_ALL     2
     // include poll commands as well
 
-// parsed version of job.toml
+// parsed version of config file
+// Note: BUDA lets untrusted job submitters supply a config file,
+// so it should not provide features that would give host FS access
 //
 struct CONFIG {
-    string workdir;
-        // WORKDIR in Dockerfile; default "/app"
-        // slot dir will be mounted here
-    string project_dir_mount;
-        // mount project dir here in container
-        // default: don't mount it
     string image_name;
         // use this as the image name, and don't delete it when done.
         // For testing.
     string build_args;
         // additional args for docker build command
-    string create_args;
-        // additional args for docker create command
     int verbose;    // see above
     bool use_gpu;
         // tell Docker to enable GPU access
+        // not typically needed; we enable GPU access if app_init_data.xml
+        // says we're using a GPU
     int web_graphics_guest_port;
         // map this to a host port,
         // and inform the client using boinc_web_graphics_url()
-    vector<string> mounts;
-        // -v args in create container
     vector<string> portmaps;
         // -p args in create container
+    bool use_fuse;
+        // add FUSE args to create command
     void print() {
         fprintf(stderr, "docker_wrapper config:\n");
-        if (!workdir.empty()) {
-            fprintf(stderr, "   workdir: %s\n", workdir.c_str());
-        }
-        if (!project_dir_mount.empty()) {
-            fprintf(stderr,
-                "   project dir mounted at: %s\n",
-                project_dir_mount.c_str()
-            );
-        }
         fprintf(stderr, "   use GPU: %s\n", use_gpu?"yes":"no");
         if (web_graphics_guest_port) {
             fprintf(stderr, "   Web graphics guest port: %d\n",
                 web_graphics_guest_port
             );
         }
-        for (string& s: mounts) {
-            fprintf(stderr, "   mount: %s\n", s.c_str());
-        }
         for (string& s: portmaps) {
             fprintf(stderr, "   portmap: %s\n", s.c_str());
         }
         if (!build_args.empty()) {
             fprintf(stderr, "   build args: %s\n", build_args.c_str());
-        }
-        if (!create_args.empty()) {
-            fprintf(stderr, "   create args: %s\n", create_args.c_str());
         }
         fprintf(stderr, "   verbose: %d\n", verbose);
     }
@@ -215,7 +197,7 @@ char container_name[512];
 APP_INIT_DATA aid;
 CONFIG config;
 bool running;
-const char* config_file = "job.toml";
+const char* config_file = "";
 const char* dockerfile = "Dockerfile";
 DOCKER_CONN docker_conn;
 vector<string> app_args;
@@ -223,6 +205,8 @@ DOCKER_TYPE docker_type;
 string wsl_distro_name;
 double cpu_time = 0;
 vector<ENV_VAR> env_vars;
+const char* fuse_args = "--cap-add=SYS_ADMIN --device /dev/fuse";
+    // args to create command to enable FUSE (filesystem in userspace)
 
 inline bool verbose_std() {
     return config.verbose >= VERBOSE_STD;
@@ -232,17 +216,19 @@ inline bool verbose_all() {
     return config.verbose >= VERBOSE_ALL;
 }
 
-// parse job config file (job.toml)
+// parse job config file
 //
 int parse_config_file() {
     // defaults
-    config.workdir = "/app";
     config.use_gpu = false;
+    config.use_fuse = false;
     config.verbose = VERBOSE_STD;
+
+    if (!strlen(config_file)) return 0;
 
     std::ifstream ifs(config_file);
     if (ifs.fail()) {
-        fprintf(stderr, "no job.toml config file\n");
+        fprintf(stderr, "no config file %s\n", config_file);
         return 0;
     }
     toml::ParseResult r = toml::parse(ifs);
@@ -252,16 +238,6 @@ int parse_config_file() {
     }
     const toml::Value &v = r.value;
     const toml::Value *x;
-
-    x = v.find("workdir");
-    if (x) {
-        config.workdir = x->as<string>();
-    }
-
-    x = v.find("project_dir_mount");
-    if (x) {
-        config.project_dir_mount = x->as<string>();
-    }
 
     x = v.find("image_name");
     if (x) {
@@ -273,19 +249,16 @@ int parse_config_file() {
         config.use_gpu = x->as<bool>();
     }
 
+    x = v.find("use_fuse");
+    if (x) {
+        config.use_fuse = x->as<bool>();
+    }
+
     x = v.find("web_graphics_guest_port");
     if (x) {
         config.web_graphics_guest_port = x->as<int>();
     }
 
-    x = v.find("mount");
-    if (x) {
-        const toml::Array& ar = x->as<toml::Array>();
-        for (const toml::Value& val: ar) {
-            string s = val.as<string>();
-            config.mounts.push_back(s);
-        }
-    }
     x = v.find("portmap");
     if (x) {
         const toml::Array& ar = x->as<toml::Array>();
@@ -297,10 +270,6 @@ int parse_config_file() {
     x = v.find("build_args");
     if (x) {
         config.build_args = x->as<string>();
-    }
-    x = v.find("create_args");
-    if (x) {
-        config.create_args = x->as<string>();
     }
     x = v.find("verbose");
     if (x) {
@@ -574,27 +543,47 @@ void get_container_name() {
 #define CONTAINER_EXITED    5
 #define CONTAINER_OTHER     6
 
-int get_state(const char* p) {
-    if (strcasestr(p, "created")) {
-        return CONTAINER_CREATED;
-    } else if (strcasestr(p, "running")) {
-        return  CONTAINER_RUNNING;
-    } else if (strcasestr(p, "paused")) {
-        return  CONTAINER_PAUSED;
-    } else if (strcasestr(p, "exited")) {
-        return  CONTAINER_EXITED;
+// parse a State field, e.g.
+//      running, exited, paused etc
+// and a Status field, e.g.
+//      Up 5 seconds
+//      Exited (0) 5 weeks ago
+
+void parse_state(
+    const char* state_str, const char* status,
+    int& state, int& exit_code
+) {
+    exit_code = -1;
+    if (strcasestr(state_str, "created")) {
+        state = CONTAINER_CREATED;
+    } else if (strcasestr(state_str, "running")) {
+        state =  CONTAINER_RUNNING;
+    } else if (strcasestr(state_str, "paused")) {
+        state =  CONTAINER_PAUSED;
+    } else if (strcasestr(state_str, "exited")) {
+        state =  CONTAINER_EXITED;
+        int e;
+        if (sscanf(status, "Exited (%d", &e) == 1) {
+            exit_code = e;
+        }
+    } else {
+        state = CONTAINER_OTHER;
     }
-    return CONTAINER_OTHER;
 }
 
-int get_container_state(int &state) {
+// called at startup
+//
+int get_container_state(int &state, int& exit_code) {
     char cmd[1024];
     int retval;
     vector<string> out;
 
     state = CONTAINER_ABSENT;
+    exit_code = 0;
 
-    // WSL containers doesn't support {} formats; use JSON
+    // WSL3 commands doesn't support {} formats; use JSON
+    // NOTE: the JSON output is one container per line;
+    // no surrounding [ ]
     //
     if (docker_type == WSLC) {
         snprintf(cmd, sizeof(cmd),
@@ -622,15 +611,25 @@ int get_container_state(int &state) {
             fprintf(stderr, "No State in %s\n", out[0].c_str());
             return -1;
         }
-        string s = d["State"].get<string>();
-        state = get_state(s.c_str());
+        if (d.find("Status") == d.end()) {
+            fprintf(stderr, "No Status in %s\n", out[0].c_str());
+            return -1;
+        }
+        string state_str = d["State"].get<string>();
+        string status = d["Status"].get<string>();
+        parse_state(state_str.c_str(), status.c_str(), state, exit_code);
         return 0;
     }
 
-    // non-WSL case follows
+    // non-WSL3 case follows.
+    // would be nice to use JSON too
+    // NOTE: Podman/Docker return JSON in multiple lines,
+    // with [] around the list.
+    // If you use --format {{json .}} you get one container per line, no [],
+    // but the Status field is always blank - WTF??
 
     snprintf(cmd, sizeof(cmd),
-        "ps --all --filter \"name=^%s$\" --format \"{{.Names}}|{{.Status}}\"",
+        "ps --all --filter \"name=^%s$\" --format \"{{.State}}|{{.Status}}\"",
         container_name
     );
     retval = docker_conn.command(cmd, out, verbose_all());
@@ -638,14 +637,15 @@ int get_container_state(int &state) {
     for (string line: out) {
         char buf[1024];
         safe_strcpy(buf, line.c_str());
-        if (strstr(buf, container_name)) {
-            char *p = strchr(buf, '|');
-            if (!p) break;
-            p++;
-            fprintf(stderr, "container state: %s\n", p);
-            state = get_state(p);
-            return 0;
+        char *p = strchr(buf, '|');
+        if (!p) continue;
+        *p = 0;
+        p++;
+        if (verbose_all()) {
+            fprintf(stderr, "container state '%s', status '%s'\n", buf, p);
         }
+        parse_state(buf, p, state, exit_code);
+        break;
     }
     return 0;
 }
@@ -664,26 +664,23 @@ int create_container() {
     //
     snprintf(slot_cmd, sizeof(slot_cmd),
         " -v \"%s/\":\"%s\"",
-        escaped_cwd, config.workdir.c_str()
+        escaped_cwd, APP_MOUNT_POINT
     );
-    if (config.project_dir_mount.empty()) {
-        project_cmd[0] = 0;
+    if (boinc_is_standalone()) {
+        snprintf(project_cmd, sizeof(project_cmd),
+            " -v \"%s/%s/\":\"%s:ro\"",
+            escaped_cwd, project_dir, PROJECT_MOUNT_POINT
+        );
     } else {
-        if (boinc_is_standalone()) {
-            snprintf(project_cmd, sizeof(project_cmd),
-                " -v \"%s/%s/\":\"%s\"",
-                escaped_cwd, project_dir, config.project_dir_mount.c_str()
-            );
-        } else {
-            snprintf(project_cmd, sizeof(project_cmd),
-                " -v \"%s/../../projects/%s/\":\"%s\"",
-                escaped_cwd, project_dir, config.project_dir_mount.c_str()
-            );
-        }
+        snprintf(project_cmd, sizeof(project_cmd),
+            " -v \"%s/../../projects/%s/\":\"%s:ro\"",
+            escaped_cwd, project_dir, PROJECT_MOUNT_POINT
+        );
     }
-    snprintf(cmd, sizeof(cmd), "create --name %s %s %s",
+    snprintf(cmd, sizeof(cmd), "create --name %s %s %s %s",
         container_name,
-        slot_cmd, project_cmd
+        slot_cmd, project_cmd,
+        config.use_fuse?fuse_args:""
     );
 
     // add env var for command-line args, space-escaped if needed (Mac)
@@ -710,12 +707,8 @@ int create_container() {
         strcat(cmd, buf);
     }
 
-    // add mounts and portmaps
+    // add portmaps
     //
-    for (string s: config.mounts) {
-        snprintf(buf, sizeof(buf), " -v %s", s.c_str());
-        strcat(cmd, buf);
-    }
     for (string s: config.portmaps) {
         snprintf(buf, sizeof(buf), " -p %s", s.c_str());
         strcat(cmd, buf);
@@ -756,11 +749,6 @@ int create_container() {
         }
     }
 
-    if (!config.create_args.empty()) {
-        strcat(cmd, " ");
-        strcat(cmd, config.create_args.c_str());
-    }
-
     // podman sends logging to journald otherwise
     //
     if (docker_type == PODMAN) {
@@ -783,7 +771,7 @@ int create_container() {
 
 //////////  JOB CONTROL  ////////////
 
-// do an operation (e.g. pause/unpause) on a container.
+// do an operation (e.g. start, kill, pause, unpause) on a container.
 // If it fails, print error msgs and return nonzero.
 //
 int container_op(const char *op) {
@@ -867,8 +855,14 @@ int poll_client_msgs() {
         }
         if (running) {
             retval = container_op("pause");
-            if (retval) return retval;
-            running = false;
+            if (retval) {
+                // don't return error here.
+                // The container might have exited,
+                // in which case the pause command will return error.
+                // Ignore this, detect exit, and finish
+            } else {
+                running = false;
+            }
         }
     } else {
         if (config.verbose == VERBOSE_ALL) {
@@ -876,79 +870,45 @@ int poll_client_msgs() {
         }
         if (!running) {
             retval = container_op("unpause");
-            if (retval) return retval;
-            running = true;
+            if (retval) {
+                // see the above
+                // (although I'm not sure how the container could
+                // have exited, since it was paused)
+            } else {
+                running = true;
+            }
         }
     }
     return 0;
 }
 
-// - has exited success (JOB_SUCCESS)
-// - has exited failure (JOB_FAIL)
-// - is in progress (JOB_IN_PROGRESS)
+// return
+// JOB_SUCCESS if the container has exited
+//      ... and set container_exit_code to the exit code
+// JOB_IN_PROGRESS if the container is running or paused
+// JOB_FAIL if we couldn't get the container status
+//
 // Note: on both Podman and Docker this takes significant CPU time
 // (like .03 sec) so do it infrequently (10 sec)
 //
 JOB_STATUS poll_app() {
-    char cmd[1024];
-    vector<string> out;
-    int retval;
+    int state, exit_code;
 
-    // WSL containers doesn't support {} formats; use JSON
-    //
-    if (docker_type == WSLC) {
-        snprintf(cmd, sizeof(cmd),
-            "ps --all --filter \"name=%s\" --format json",
-            container_name
-        );
-        retval = docker_conn.command(cmd, out, verbose_all());
-        if (retval) {
-            fprintf(stderr, "poll: ps command failed\n");
-            return JOB_FAIL;
-        }
-        if (out.empty()) {
-            return JOB_FAIL;
-        }
-        json d;
-        try {
-            d = json::parse(out[0]);
-        } catch (const std::exception& e) {
-            fprintf(stderr, "poll: failed to parse ps output %s: %s\n",
-                out[0].c_str(), e.what()
-            );
-            return JOB_FAIL;
-        }
-        if (d.find("Status") == d.end()) {
-            fprintf(stderr, "No Status in %s\n", out[0].c_str());
-            return JOB_FAIL;
-        }
-        string s = d["Status"].get<string>();
-        if (sscanf(s.c_str(), "Exited (%d)", &container_exit_code) == 1) {
-            return JOB_SUCCESS;
-        }
+    int retval = get_container_state(state, exit_code);
+    if (retval) {
+        fprintf(stderr, "get_container_state() failed; quitting\n");
+        return JOB_FAIL;
+    }
+    switch (state) {
+    case CONTAINER_EXITED:
+        container_exit_code = exit_code;
+        return JOB_SUCCESS;
+    case CONTAINER_RUNNING:
+    case CONTAINER_PAUSED:
         return JOB_IN_PROGRESS;
+    default:
+        fprintf(stderr, "unexpected state %d; quitting\n", state);
     }
-
-    snprintf(cmd, sizeof(cmd), "ps --all -f \"name=%s\"", container_name);
-    retval = docker_conn.command(cmd, out, verbose_all());
-    if (retval) return JOB_FAIL;
-    for (string line: out) {
-        if (strstr(line.c_str(), container_name)) {
-            string needle = "Exited (";
-            if (strstr(line.c_str(), needle.c_str())) {
-                // JOB_SUCCESS means Docker/Podman succeeded.
-                // In this case get the exit code of the container payload.
-                //
-                line = line.substr(line.find(needle) + needle.size());
-                line = line.erase(line.find(')'), string::npos);
-
-                container_exit_code = stoi(line);
-                return JOB_SUCCESS;
-            }
-            return JOB_IN_PROGRESS;
-        }
-    }
-    fprintf(stderr, "Container name not found in ps output; quitting\n");
     return JOB_FAIL;
 }
 
@@ -1225,13 +1185,14 @@ int main(int argc, char** argv) {
     int retval;
     bool sporadic = false;
     RSC_USAGE ru;
+    int cmdline_verbose = VERBOSE_NONE;
 
     config.verbose = VERBOSE_STD;
     for (int j=1; j<argc; j++) {
         if (!strcmp(argv[j], "--sporadic")) {
             sporadic = true;
         } else if (!strcmp(argv[j], "--verbose")) {
-            config.verbose = VERBOSE_ALL;
+            cmdline_verbose = VERBOSE_ALL;
         } else if (!strcmp(argv[j], "--config")) {
             config_file = argv[++j];
         } else if (!strcmp(argv[j], "--dockerfile")) {
@@ -1261,6 +1222,12 @@ int main(int argc, char** argv) {
         exit(1);
     }
 
+    // command line overrides config file
+    //
+    if (cmdline_verbose > config.verbose) {
+        config.verbose = cmdline_verbose;
+    }
+
     if (boinc_is_standalone()) {
         config.verbose = VERBOSE_STD;
         strcpy(image_name, "boinc");
@@ -1276,6 +1243,10 @@ int main(int argc, char** argv) {
         get_image_name();
         get_container_name();
         cpu_time = aid.wu_cpu_time;
+    }
+
+    if (strlen(aid.gpu_type)) {
+        config.use_gpu = true;
     }
 
     if (config.verbose) {
@@ -1329,8 +1300,8 @@ int main(int argc, char** argv) {
 #endif
     fprintf(stderr, "Using %s\n", docker_type_str(docker_type));
 
-    int state;
-    retval = get_container_state(state);
+    int state, exit_code;
+    retval = get_container_state(state, exit_code);
     if (retval) {
         fprintf(stderr, "get_container_state() failed: %d\n", retval);
         boinc_finish(1);
@@ -1372,11 +1343,15 @@ int main(int argc, char** argv) {
         }
         break;
     case CONTAINER_EXITED:
-        // This probably means the host was rebooted.
-        // Start from the beginning.
-        //
-        fprintf(stderr, "container is exited; restarting\n");
-        need_start = true;
+        if (exit_code) {
+            // This probably means the host was rebooted.
+            // Start from the beginning.
+            //
+            fprintf(stderr, "container exited %d; restarting\n", exit_code);
+            need_start = true;
+        } else {
+            fprintf(stderr, "container exited 0\n");
+        }
         break;
     case CONTAINER_OTHER:
         fprintf(stderr, "container is in other state; restarting\n");
@@ -1435,8 +1410,8 @@ int main(int argc, char** argv) {
                 boinc_finish(1);
                 break;
             case JOB_SUCCESS:
-                // JOB_SUCCESS means the container exited.
-                // Forward the exit code of the container.
+                // The container exited.
+                // Forward the exit code to the client
                 //
                 cleanup();
                 boinc_finish(container_exit_code);

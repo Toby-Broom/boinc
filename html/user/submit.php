@@ -66,6 +66,10 @@ require_once("../inc/result.inc");
 require_once("../inc/submit_util.inc");
 require_once("../inc/buda.inc");
 require_once("../project/project.inc");
+
+if (!file_exists('../project/remote_apps.inc')) {
+    error_page('no remote_apps.inc found');
+}
 require_once('../project/remote_apps.inc');
 
 display_errors();
@@ -113,6 +117,9 @@ function sort_batches(&$batches, $order) {
             return (int)($b->completion_time - $a->completion_time);
         };
         break;
+    default:
+        error_page('bad sort order');
+        return;     // not reached
     }
     usort($batches, $f);
 }
@@ -971,7 +978,7 @@ function handle_query_job($user) {
                             $result->id, $i
                         );
                     } else {
-                        $y = sprintf('%s: MISSING', $name);
+                        $y = sprintf('%s: not found (try reloading)', $name);
                     }
                     $files[] = $y;
                 }
@@ -1159,6 +1166,13 @@ function show_batches_in_state($batches, $state, $url_args, $order) {
         order_options($url_args, $order);
         show_aborted($batches, $order, 0, null, null);
         break;
+    case BATCH_STATE_RETIRED:
+        page_head("Retired batches");
+        order_options($url_args, $order);
+        show_retired($batches, $order, 0, null, null);
+        break;
+    default:
+        error_page("bad state $state");
     }
     page_tail();
 }
@@ -1239,7 +1253,7 @@ case 'update_only_own':
     break;
 
 default:
-    error_page("no such action $action");
+    error_page("no such action ".htmlspecialchars($action));
 }
 
 ?>

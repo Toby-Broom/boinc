@@ -24,8 +24,13 @@ if (!defined("PAYPAL_ADDRESS")) {
     error_page(tra("This project is not accepting donations."));
 }
 
+if (!defined('DONATION_CURRENCY')) {
+    define('DONATION_CURRENCY', 'EUR');
+}
+
 db_init();
 
+$user_id = 0;
 $logged_in_user = get_logged_in_user(false);
 if ($logged_in_user) {
     $user_id = $logged_in_user->id;

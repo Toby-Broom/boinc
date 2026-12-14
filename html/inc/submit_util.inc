@@ -54,7 +54,7 @@ function log_write($x) {
     fflush($log_file);
 }
 
-// return # of in-progress jobs for user
+// return # of in-progress and unsent jobs for user
 //
 function n_jobs_in_progress($user_id) {
     $batches = BoincBatch::enum(
@@ -63,17 +63,11 @@ function n_jobs_in_progress($user_id) {
             $user_id, BATCH_STATE_IN_PROGRESS
         )
     );
-    $ids = [];
+    $n = 0;
     foreach ($batches as $batch) {
-        $ids[] = $batch->id;
+        $n += $batch->njobs - $batch->n_success - $batch->nerror_jobs;
     }
-    if (!$ids) return 0;
-    $ids = implode(',', $ids);
-    return BoincWorkunit::count(
-        sprintf('error_mask=0 and canonical_resultid=0 and batch in (%s)',
-            $ids
-        )
-    );
+    return $n;
 }
 
 // in remote job submission,
@@ -187,6 +181,13 @@ function get_batch_params($batch, $wus) {
                 $wu->status = WU_UNSENT;
             }
         }
+    }
+
+    // if batch is retired, some or all of its WUs may have been deleted
+    // so about counts are meaningless
+    //
+    if ($batch->state == BATCH_STATE_RETIRED) {
+        return $batch;
     }
 
     // make sure batch has the right counts and state
@@ -477,15 +478,22 @@ function parse_info_file($path) {
 
 ///////////////// TEMPLATE CREATION //////////////
 
-function file_ref_in($fname) {
-    return(sprintf(
+function file_ref_in($fname, $copy_file=true) {
+    $x = sprintf(
 '      <file_ref>
          <open_name>%s</open_name>
-         <copy_file/>
-      </file_ref>
 ',
         $fname
-    ));
+    );
+    if ($copy_file) {
+        $x .=
+'         <copy_file/>
+';
+    }
+    $x .=
+'      </file_ref>
+';
+    return $x;
 }
 function file_info_out($i, $max_nbytes, $gzip_output) {
     if (!$max_nbytes) {

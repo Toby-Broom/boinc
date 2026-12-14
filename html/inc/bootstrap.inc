@@ -190,7 +190,8 @@ function sample_navbar(
             }
             if ($user_submit) {
                 $x = [];
-                $x[] = ["File sandbox", "sandbox.php"];
+                $x[] = ["File sandbox", $url_prefix."sandbox.php"];
+                $x[] = ["Sticky files", $url_prefix."sticky.php"];
                 $x[] = ["Submit jobs", $url_prefix."submit.php"];
                 $x[] = ["Job status", $url_prefix."submit.php?action=show_user_batches"];
                 if ($user_submit->manage_all) {
@@ -528,12 +529,15 @@ function form_general($label, $item) {
 ';
 }
 
-function form_submit($text, $attrs='') {
+function form_submit($text, $attrs='', $warning=false) {
+    $class = $warning?'btn btn-warning':'btn';
     form_general(
         "",
         sprintf(
-            '<button %s type="submit" class="btn" %s>%s</button>',
-            $attrs, button_style(), $text
+            '<button %s type="submit" class="%s" %s>%s</button>',
+            $attrs, $class,
+            $warning?button_style('goldenrod'):button_style(),
+            $text
         )
     );
 }

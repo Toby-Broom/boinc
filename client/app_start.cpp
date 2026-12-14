@@ -81,6 +81,7 @@ using std::string;
 
 #include "app.h"
 
+#define ARGV_SIZE   100
 
 #ifdef _WIN32
 // Dynamically link to these functions at runtime;
@@ -93,7 +94,7 @@ typedef BOOL (WINAPI *tDEB)(LPVOID lpEnvironment);
 
 #endif
 
-// print each string in an array
+// print each string in a null-terminated array
 //
 #ifndef _WIN32
 static void debug_print_argv(char** argv) {
@@ -241,13 +242,7 @@ void ACTIVE_TASK::init_app_init_data(APP_INIT_DATA& aid) {
     int rt = result->resource_usage.rsc_type;
     if (rt) {
         COPROC& cp = coprocs.coprocs[rt];
-        if (coproc_type_name_to_num(cp.type) >= 0) {
-            // Standardized vendor name ("NVIDIA", "ATI" or "intel_gpu")
-            safe_strcpy(aid.gpu_type, cp.type);
-        } else {
-            // For other vendors, use vendor name as returned by OpenCL
-            safe_strcpy(aid.gpu_type, cp.opencl_prop.vendor);
-        }
+        safe_strcpy(aid.gpu_type, cp.type);
         int k = result->coproc_indices[0];
         if (k<0 || k>=cp.count) {
             msg_printf(0, MSG_INTERNAL_ERROR,
@@ -878,7 +873,7 @@ int ACTIVE_TASK::start() {
 #endif
 #elif defined(__EMX__)
 
-    char* argv[100];
+    char* argv[ARGV_SIZE];
     char current_dir[_MAX_PATH];
 
     // Set up client/app shared memory seg if needed
@@ -914,7 +909,7 @@ int ACTIVE_TASK::start() {
         safe_strcat(cmdline, " ");
         safe_strcat(cmdline, result->cmdline);
     }
-    parse_command_line(cmdline, argv+1);
+    parse_command_line(cmdline, argv+1, ARGV_SIZE-1);
     if (log_flags.task_debug) {
         debug_print_argv(argv);
     }
@@ -1134,7 +1129,7 @@ int ACTIVE_TASK::start() {
             argv[0] = const_cast<char*>(SWITCHER_FILE_NAME);
             argv[1] = buf;
             argv[2] = exec_name;
-            parse_command_line(cmdline, argv+3);
+            parse_command_line(cmdline, argv+3, ARGV_SIZE-3);
             if (log_flags.task_debug) {
                 debug_print_argv(argv);
             }
@@ -1146,7 +1141,7 @@ int ACTIVE_TASK::start() {
             retval = execv(switcher_path, argv);
         } else {
             argv[0] = buf;
-            parse_command_line(cmdline, argv+1);
+            parse_command_line(cmdline, argv+1, ARGV_SIZE-1);
             retval = execv(buf, argv);
         }
         fprintf(stderr,

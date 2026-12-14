@@ -115,29 +115,29 @@ public:
 
     void OnConnect(CFrameEvent& event );
     void OnReloadSkin( CFrameEvent& event );
-    void OnRefreshView( CFrameEvent& event );
+    void OnRefreshView( CFrameEvent& event ) override;
     void OnNotification( CFrameEvent& event );
     void OnEventLog(wxCommandEvent& event);
-    void OnDarkModeChanged( wxSysColourChangedEvent& event );
+    void RebuildForThemeChange() override;
 
     void SetMsgsDlgOpen(CDlgMessages* newDlgPtr) { dlgMsgsPtr = newDlgPtr; }
     bool isMessagesDlgOpen() { return (dlgMsgsPtr != NULL); }
 
     bool SaveWindowPosition();
-    bool SaveState();
-    bool RestoreState();
+    bool SaveState() override;
+    bool RestoreState() override;
     void OnMove(wxMoveEvent& event);
 
-    void StartTimers() {
+    void StartTimers() override {
         StartTimersBase();
     }
-    void StopTimers() {
+    void StopTimers() override {
         StopTimersBase();
     }
-    bool CreateMenus();
+    bool CreateMenus() override;
 
 protected:
-    virtual int     _GetCurrentViewPage();
+    int     _GetCurrentViewPage() override;
 
     wxMenuBar*          m_pMenubar = nullptr;
     wxMenu*             m_pSubmenuSkins = nullptr;

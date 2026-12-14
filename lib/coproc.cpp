@@ -1,6 +1,6 @@
 // This file is part of BOINC.
-// http://boinc.berkeley.edu
-// Copyright (C) 2023 University of California
+// https://boinc.berkeley.edu
+// Copyright (C) 2026 University of California
 //
 // BOINC is free software; you can redistribute it and/or modify it
 // under the terms of the GNU Lesser General Public License
@@ -133,7 +133,6 @@ int COPROC::parse(XML_PARSER& xp) {
         device_nums[i] = i;
     }
     while (!xp.get_tag()) {
-        if (!xp.is_tag) continue;
         if (xp.match_tag("/coproc")) {
             if (!strlen(type)) return ERR_XML_PARSE;
             check_count("generic");
@@ -142,6 +141,7 @@ int COPROC::parse(XML_PARSER& xp) {
         }
         if (xp.match_tag("coproc_opencl")) {
             opencl_prop.parse(xp, "/coproc_opencl");
+            have_opencl = true;
             continue;
         }
         if (xp.parse_str("type", type, sizeof(type))) continue;
@@ -161,94 +161,6 @@ int COPROC::parse(XML_PARSER& xp) {
         if (xp.parse_bool("non_gpu", non_gpu)) continue;
     }
     return ERR_XML_PARSE;
-}
-
-void summary_json(
-    char *buf,
-    const char *type, const char *model, int count, int ram_mb,
-    const char *driver_version, int opencl_version
-) {
-    sprintf(buf,
-"        {\n"\
-"            \"type\": \"%s\",\n"\
-"            \"model\": \"%s\",\n"\
-"            \"count\": %d,\n"\
-"            \"ram_mb\": %d,\n"\
-"            \"driver_version\": \"%s\",\n"\
-"            \"opencl_version\": \"%d\"\n"\
-"        }",
-        type, model, count, ram_mb, driver_version, opencl_version
-    );
-}
-
-void COPROCS::summary_string_json(string &out) {
-    char buf2[1024];
-    char buf[256];
-    out = "";
-    if (nvidia.count) {
-        sprintf(buf, "%d", nvidia.display_driver_version);
-        summary_json(buf2,
-            "nvidia",
-            nvidia.cuda_prop.name,
-            nvidia.count,
-            (int)(nvidia.cuda_prop.totalGlobalMem/MEGA),
-            buf,
-            nvidia.opencl_prop.opencl_device_version_int
-        );
-        out += buf2;
-    }
-    if (ati.count) {
-        if (!out.empty()) out += ",\n";
-        summary_json(buf2,
-            "amd",
-            ati.name, ati.count,
-            ati.attribs.localRAM, ati.version,
-            ati.opencl_prop.opencl_device_version_int
-        );
-        out += buf2;
-    }
-    if (intel_gpu.count) {
-        if (!out.empty()) out += ",\n";
-        summary_json(buf2,
-            "intel",
-            intel_gpu.opencl_prop.name, intel_gpu.count,
-            (int)((double)intel_gpu.opencl_prop.global_mem_size/MEGA),
-            intel_gpu.opencl_prop.opencl_driver_version,
-            intel_gpu.opencl_prop.opencl_device_version_int
-        );
-        out += buf2;
-    }
-    if (apple_gpu.count) {
-        if (!out.empty()) out += ",\n";
-        sprintf(buf, "%d", apple_gpu.metal_support);
-        summary_json(buf2,
-            "apple",
-            apple_gpu.model, apple_gpu.count,
-            (int)((double)apple_gpu.opencl_prop.global_mem_size/MEGA),
-            buf,
-            apple_gpu.opencl_prop.opencl_device_version_int
-        );
-        out += buf2;
-    }
-    for (int i=1; i<n_rsc; i++) {
-        COPROC& cp = coprocs[i];
-        int type = coproc_type_name_to_num(cp.type);
-        if (type == PROC_TYPE_NVIDIA_GPU) continue;
-        if (type == PROC_TYPE_AMD_GPU) continue;
-        if (type == PROC_TYPE_INTEL_GPU) continue;
-        if (type == PROC_TYPE_APPLE_GPU) continue;
-        if (!strlen(cp.opencl_prop.name)) continue;
-        if (!out.empty()) out += ",\n";
-        summary_json(buf2,
-            cp.opencl_prop.vendor,
-            cp.opencl_prop.name,
-            cp.count,
-            (int)((double)cp.opencl_prop.global_mem_size/MEGA),
-            cp.opencl_prop.opencl_device_version,
-            cp.opencl_prop.opencl_device_version_int
-        );
-        out += buf2;
-    }
 }
 
 void COPROC::check_count(const char* ctype) {
@@ -326,7 +238,7 @@ int COPROCS::parse(XML_PARSER& xp) {
                 boinc::fprintf(stderr, "failed to parse <coproc>: %d\n", retval);
             } else {
                 if (n_rsc < MAX_RSC) {
-                    coprocs[n_rsc++] = cp;
+                    coprocs[n_rsc++] = std::move(cp);
                 }
             }
         }
@@ -342,7 +254,7 @@ void COPROCS::write_xml(MIOFILE& mf, bool scheduler_rpc) {
     mf.printf("    <coprocs>\n");
 
     for (int i=1; i<n_rsc; i++) {
-        switch (coproc_type_name_to_num(coprocs[i].type)) {
+        switch (coproc_name_to_proc_type(coprocs[i].type)) {
         case PROC_TYPE_NVIDIA_GPU:
             nvidia.write_xml(mf, scheduler_rpc);
             break;
@@ -1170,6 +1082,29 @@ void COPROC_APPLE::fake(double ram, double avail_ram, int n) {
     opencl_prop.global_mem_size = (cl_ulong)ram;
 }
 
+void fake_opencl(OPENCL_DEVICE_PROP &op, const char* type) {
+    op.clear();
+    safe_strcpy(op.name, type);
+    safe_strcpy(op.vendor, "ARM");
+    op.vendor_id = 102760464;
+    op.available = 1;
+    op.half_fp_config = 63;
+    op.single_fp_config = 63;
+    op.double_fp_config = 63;
+    op.endian_little = 1;
+    op.execution_capabilities = 1;
+    op.extensions = "cl_khr_global_int32_base_atomics cl_khr_global_int32_extended_atomics cl_khr_local_int32_base_atomics cl_khr_local_int32_extended_atomics cl_khr_byte_addressable_store cl_khr_3d_image_writes cl_khr_fp64 cl_khr_int64_base_atomics cl_khr_int64_extended_atomics cl_khr_fp16 cl_khr_gl_sharing cl_khr_icd cl_khr_egl_event cl_khr_egl_image cl_khr_image2d_from_buffer cl_arm_core_id cl_arm_printf cl_arm_thread_limit_hint cl_arm_non_uniform_work_group_size cl_arm_import_memory";
+    op.global_mem_size = 2086998016;
+    op.local_mem_size = 32768;
+    op.max_clock_frequency = 600;
+    op.max_compute_units = 2;
+    safe_strcpy(op.opencl_platform_version, "OpenCL 1.2 v1.r14p0-01rel0.0fe2d25ca074016740f8ab3fb451b151");
+    safe_strcpy(op.opencl_device_version,   "OpenCL 1.2 v1.r14p0-01rel0.0fe2d25ca074016740f8ab3fb451b151");
+    op.opencl_device_version_int = 102;
+    safe_strcpy(op.opencl_driver_version, "1.2");
+    op.is_used = COPROC_USED;
+}
+
 ///////////////////// END GPU TYPES ///////////////
 
 // processor types (CPU and GPUs) are (confusingly) identified in various ways:
@@ -1219,19 +1154,30 @@ const char* proc_type_name(int pt) {
     case PROC_TYPE_AMD_GPU: return "AMD/ATI GPU";
     case PROC_TYPE_INTEL_GPU: return "Intel GPU";
     case PROC_TYPE_APPLE_GPU: return "Apple GPU";
+    case PROC_TYPE_OTHER_GPU: return "Other GPU";
     }
     return "unknown";
 }
 
 // name to proc_type
-// TODO: fix the function name
 //
-int coproc_type_name_to_num(const char* name) {
+int coproc_name_to_proc_type(const char* name) {
     if (!strcmp(name, "CPU")) return PROC_TYPE_CPU;
     if (!strcmp(name, "CUDA")) return PROC_TYPE_NVIDIA_GPU;
     if (!strcmp(name, "NVIDIA")) return PROC_TYPE_NVIDIA_GPU;
     if (!strcmp(name, "ATI")) return PROC_TYPE_AMD_GPU;
     if (!strcmp(name, "intel_gpu")) return PROC_TYPE_INTEL_GPU;
     if (!strcmp(name, "apple_gpu")) return PROC_TYPE_APPLE_GPU;
-    return -1;      // Some other type
+    return PROC_TYPE_OTHER_GPU;
+}
+
+// is the name one of the big 4?
+//
+bool coproc_name_is_big4(const char* name) {
+    if (!strcmp(name, "CUDA")) return true;
+    if (!strcmp(name, "NVIDIA")) return true;
+    if (!strcmp(name, "ATI")) return true;
+    if (!strcmp(name, "intel_gpu")) return true;
+    if (!strcmp(name, "apple_gpu")) return true;
+    return false;
 }

@@ -181,7 +181,7 @@ function parse_bool($xml, $tag) {
 // uniform 0..1
 //
 function drand() {
-    return ((double)rand())/getrandmax();
+    return ((float)rand())/getrandmax();
 }
 
 // does the plan class use a GPU?
@@ -190,8 +190,7 @@ function is_gpu($plan_class) {
     if (strstr($plan_class, "ati")) return true;
     if (strstr($plan_class, "cuda")) return true;
     if (strstr($plan_class, "nvidia")) return true;
-    if (strstr($plan_class, "intel_gpu")) return true;
-    if (strstr($plan_class, "apple_gpu")) return true;
+    if (strstr($plan_class, "gpu")) return true;
     return false;
 }
 

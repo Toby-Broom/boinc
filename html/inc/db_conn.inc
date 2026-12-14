@@ -180,7 +180,7 @@ class DbConn {
         if (!$result) error_page("database error on query $query");
         $x = $result->fetch_object("StdClass");
         $result->free();
-        if ($x) return (double)$x->$field;
+        if ($x) return (float)$x->$field;
         return false;
     }
     function count($table, $clause="TRUE") {
@@ -217,7 +217,9 @@ class DbConn {
     }
     function table_exists($table_name) {
         $result = $this->do_query("show tables from DBNAME like '$table_name'");
-        if (!$result) error_page("database error on query $query");
+        if (!$result) {
+            error_page("table_exists(): database error for $table_name");
+        }
         $t = _mysql_fetch_array($result);
         _mysql_free_result($result);
         if ($t[0] == "$table_name") return true;

@@ -32,7 +32,7 @@ $debug=0;
 function terminate_job($p) {
     $pstatus=proc_get_status($p);
     $ppid=$pstatus['pid'];
-    $ret=`ps -o pid --no-heading --ppid $ppid`;
+    $ret = shell_exec("ps -o pid --no-heading --ppid $ppid");
     //echo "parent pid is $ppid\nterninate it\n";
      proc_terminate($p);
     // echo "child process is $ret\n";
@@ -57,6 +57,7 @@ function lammps_est() {
     system("unzip pot_files >/dev/null");
     $stime = time();
     $p = proc_open("$cmd", $descs, $pipes);
+    $test_steps = 1;
     while (1) {
         $ctime=time();
         if($ctime-$stime >=2 and ! file_exists("log.1")){
@@ -437,9 +438,23 @@ function submit_job($app, $batch_id, $info, $cmdline, $i) {
 }
 
 function submit_batch($user, $app) {
+    // the temp file was created by the previous step with tempnam();
+    // accept only such a path, not an arbitrary one from the request
+    //
     $tmpfile = get_str('tmpfile');
-    $x = file_get_contents("$tmpfile");
-    $info = unserialize($x);
+    if (!preg_match('/^\/[A-Za-z0-9_\/]*\/lammps_[A-Za-z0-9]+$/', $tmpfile)
+        || dirname(realpath($tmpfile)?:'') !== realpath("/tmp")
+    ) {
+        error_page("bad tmpfile");
+    }
+    $x = file_get_contents($tmpfile);
+    if ($x === false) {
+        error_page("can't read tmpfile");
+    }
+    $info = unserialize($x, ['allowed_classes' => ['stdClass']]);
+    if (!is_object($info)) {
+        error_page("bad tmpfile");
+    }
 
     $njobs=0;
     $cmdlines = file($info->cmdline_file_path);
@@ -484,6 +499,6 @@ switch ($action) {
 case '': show_submit_form($user); break;
 case 'prepare': prepare_batch($user); break;
 case 'submit': submit_batch($user, $app); break;
-default: error_page("no such action $action");
+default: error_page("no such action ".htmlspecialchars($action));
 }
 ?>

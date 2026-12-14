@@ -48,13 +48,6 @@ int SCHED_CONFIG::parse_aux(FILE* f) {
     mf.init_file(f);
     if (!xp.parse_start("config")) return ERR_XML_PARSE;
     while (!xp.get_tag()) {
-        if (!xp.is_tag) {
-            boinc::fprintf(stderr,
-                "SCHED_CONFIG::parse(): unexpected text %s\n",
-                xp.parsed_tag
-            );
-            continue;
-        }
         if (xp.match_tag("/config")) {
             return 0;
         }
@@ -78,8 +71,10 @@ int SCHED_CONFIG::parse(FILE* f) {
     memset(this, 0, sizeof(*this));
     ban_os = new vector<regex_t>;
     ban_cpu = new vector<regex_t>;
+#ifdef EINSTEIN_AT_HOME
     locality_scheduling_workunit_file = new vector<regex_t>;
     locality_scheduling_sticky_file = new vector<regex_t>;
+#endif
     max_wus_to_send = 10;
     default_disk_min_free_gb = 1;
     sched_debug_level = MSG_NORMAL;
@@ -97,13 +92,6 @@ int SCHED_CONFIG::parse(FILE* f) {
     if (!xp.parse_start("boinc")) return ERR_XML_PARSE;
     if (!xp.parse_start("config")) return ERR_XML_PARSE;
     while (!xp.get_tag()) {
-        if (!xp.is_tag) {
-            boinc::fprintf(stderr,
-                "SCHED_CONFIG::parse(): unexpected text %s\n",
-                xp.parsed_tag
-            );
-            continue;
-        }
         if (xp.match_tag("/config")) {
             if (batch_accel && size_classes) {
                 boinc::fprintf(stderr,
@@ -232,6 +220,7 @@ int SCHED_CONFIG::parse(FILE* f) {
         if (xp.parse_int("file_deletion_strategy", file_deletion_strategy)) continue;
         if (xp.parse_int("gpu_multiplier", gpu_multiplier)) continue;
         if (xp.parse_bool("ignore_delay_bound", ignore_delay_bound)) continue;
+#ifdef EINSTEIN_AT_HOME
         if (xp.parse_bool("locality_scheduling", locality_scheduling)) continue;
         if (xp.parse_double("locality_scheduler_fraction", locality_scheduler_fraction)) continue;
         if (xp.parse_bool("locality_scheduling_sorted_order", locality_scheduling_sorted_order)) continue;
@@ -255,6 +244,7 @@ int SCHED_CONFIG::parse(FILE* f) {
             }
             continue;
         }
+#endif
         if (xp.parse_bool("sched_old", sched_old)) continue;
         if (xp.parse_int("max_ncpus", max_ncpus)) continue;
         if (xp.parse_int("max_wus_in_progress", itemp)) {
@@ -326,6 +316,7 @@ int SCHED_CONFIG::parse(FILE* f) {
         if (xp.parse_bool("rte_no_stats", rte_no_stats)) continue;
         if (xp.parse_bool("batch_accel", batch_accel)) continue;
         if (xp.parse_bool("size_classes", size_classes)) continue;
+        if (xp.parse_bool("sticky_db", sticky_db)) continue;
 
         //////////// SCHEDULER LOG FLAGS /////////
 
@@ -337,7 +328,9 @@ int SCHED_CONFIG::parse(FILE* f) {
         if (xp.parse_bool("debug_fcgi", debug_fcgi)) continue;
         if (xp.parse_bool("debug_handle_results", debug_handle_results)) continue;
         if (xp.parse_bool("debug_keyword", debug_keyword)) continue;
+#ifdef EINSTEIN_AT_HOME
         if (xp.parse_bool("debug_locality", debug_locality)) continue;
+#endif
         if (xp.parse_bool("debug_locality_lite", debug_locality_lite)) continue;
         if (xp.parse_bool("debug_prefs", debug_prefs)) continue;
         if (xp.parse_bool("debug_quota", debug_quota)) continue;

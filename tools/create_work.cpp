@@ -208,6 +208,19 @@ void JOB_DESC::parse_stdin_line(int argc, char** argv) {
             id.nbytes = atof(argv[++i]);
             safe_strcpy(id.md5, argv[++i]);
             infiles.push_back(id);
+        } else if (arg(argv, i, (char*)"sticky_file")) {
+            INFILE_DESC id;
+            id.sticky = true;
+            safe_strcpy(id.phys_name, argv[++i]);
+            infiles.push_back(id);
+        } else if (arg(argv, i, (char*)"remote_sticky_file")) {
+            INFILE_DESC id;
+            id.is_remote = true;
+            id.sticky = true;
+            safe_strcpy(id.url, argv[++i]);
+            id.nbytes = atof(argv[++i]);
+            safe_strcpy(id.md5, argv[++i]);
+            infiles.push_back(id);
         } else if (arg(argv, i, "target_host")) {
             assign_flag = true;
             assign_type = ASSIGN_HOST;
@@ -226,8 +239,7 @@ void JOB_DESC::parse_stdin_line(int argc, char** argv) {
                 exit(1);
             }
             INFILE_DESC id;
-            id.is_remote = false;
-            safe_strcpy(id.name, argv[i]);
+            safe_strcpy(id.phys_name, argv[i]);
             infiles.push_back(id);
         }
     }
@@ -266,6 +278,8 @@ void check_buffer(char *p, size_t len) {
         exit(1);
     }
 }
+
+#define ARGV_SIZE   100
 
 int main(int argc, char** argv) {
     DB_APP app;
@@ -392,8 +406,7 @@ int main(int argc, char** argv) {
                 exit(1);
             }
             INFILE_DESC id;
-            id.is_remote = false;
-            safe_strcpy(id.name, argv[i]);
+            safe_strcpy(id.phys_name, argv[i]);
             jd.infiles.push_back(id);
         }
         i++;
@@ -482,7 +495,11 @@ int main(int argc, char** argv) {
                 JOB_DESC jd2 = jd;
                     // things default to what was passed on cmdline
                 strcpy(jd2.wu.name, "");
-                _argc = parse_command_line(buf, _argv);
+                _argc = parse_command_line(buf, _argv, ARGV_SIZE);
+                if (_argc < 0) {
+                    fprintf(stderr, "too many args: %s\n", buf);
+                    exit(1);
+                }
                 jd2.parse_stdin_line(_argc, _argv);
                     // get info from stdin line
                 if (!strlen(jd2.wu.name)) {
@@ -524,7 +541,11 @@ int main(int argc, char** argv) {
                 check_buffer(buf, sizeof(buf));
                 JOB_DESC jd2 = jd;
                 strcpy(jd2.wu.name, "");
-                _argc = parse_command_line(buf, _argv);
+                _argc = parse_command_line(buf, _argv, ARGV_SIZE);
+                if (_argc < 0) {
+                    fprintf(stderr, "too many args: %s\n", buf);
+                    exit(1);
+                }
                 jd2.parse_stdin_line(_argc, _argv);
                 if (!strlen(jd2.wu.name)) {
                     snprintf(jd2.wu.name, sizeof(jd2.wu.name), "%s_%d", jd.wu.name, j);

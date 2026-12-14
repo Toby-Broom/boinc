@@ -1,7 +1,7 @@
 <?php
 // This file is part of BOINC.
-// http://boinc.berkeley.edu
-// Copyright (C) 2021 University of California
+// https://boinc.berkeley.edu
+// Copyright (C) 2026 University of California
 //
 // BOINC is free software; you can redistribute it and/or modify it
 // under the terms of the GNU Lesser General Public License
@@ -76,9 +76,6 @@ if (!defined('BADGE_HEIGHT_MEDIUM')) {
 }
 if (!defined('BADGE_HEIGHT_LARGE')) {
     define('BADGE_HEIGHT_LARGE', 56);
-}
-if (!defined('LDAP_HOST')) {
-    define('LDAP_HOST', null);
 }
 if (!defined('POSTAL_CODE')) {
     define('POSTAL_CODE', false);
@@ -731,14 +728,6 @@ function bbcode_info() {
     return "<br><a href=bbcode.php target=new><small>".tra("Use BBCode tags to format your text")."</small></a>\n";
 }
 
-// strip slashes if magic quotes in effect
-function undo_magic_quotes($x) {
-    if (version_compare(PHP_VERSION, '5.4.0') < 0 && get_magic_quotes_gpc()) {
-        return stripslashes($x);
-    }
-    return $x;
-}
-
 // check for bogus GET args
 //
 function check_get_args($args) {
@@ -782,7 +771,7 @@ function post_num($name, $optional=false) {
             error_page("missing or bad parameter: $name; supplied: ".htmlspecialchars($x));
         }
     }
-    return (double)$x;
+    return (float)$x;
 }
 
 // returns null if the arg is optional and missing
@@ -814,7 +803,7 @@ function get_str($name, $optional=false) {
         }
         $x = null;
     }
-    return undo_magic_quotes($x);
+    return $x;
 }
 
 function post_str($name, $optional=false) {
@@ -826,7 +815,7 @@ function post_str($name, $optional=false) {
         }
         $x = null;
     }
-    return undo_magic_quotes($x);
+    return $x;
 }
 
 function post_arr($name, $optional=false) {
@@ -856,8 +845,8 @@ function is_ascii($str) {
 // and gives back an error if there are false characters
 // It will also be checked if the value is within certain borders
 // @param string &$value reference to the value that should be verified
-// @param double $low the lowest number of value if verified
-// @param double $high the highest number of value if verified
+// @param float $low the lowest number of value if verified
+// @param float $high the highest number of value if verified
 // @return bool true if $value is numeric and within the defined borders,
 //   false if $value is not numeric, no changes were made in this case
 //
@@ -880,7 +869,7 @@ function verify_numeric(&$value, $low, $high = false) {
     if ($high) {
         if ($number > $high) return false;
     }
-    $value = (double)$number;
+    $value = (float)$number;
     return true;
 }
 
